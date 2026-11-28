@@ -38,3 +38,17 @@
 .mla-io-model b { color: var(--ink); font-size: 13px; }
 .mla-io-model i { font-style: normal; font-size: 22px; color: var(--muted); }
 @media (max-width: 900px) { .mla-io { grid-template-columns: 1fr; } .mla-io-model i { transform: rotate(90deg); } }
+/* Model map (ModelMap.tsx). */
+.mm-select { max-width: 360px; font-weight: 600; }
+.mm-head { display: grid; gap: 4px; font-size: 13px; color: var(--soft); margin-bottom: 8px; }
+.mm-head .mla-toggle { justify-self: start; margin-top: 4px; }
+.mm-scroll { overflow-x: auto; }
+.mm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--soft); margin: 8px 0 4px; }
+.mm-legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.mm-eq { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr); gap: 16px; margin-top: 14px; }
+.mm-plain, .mm-math { background: var(--chip); border-radius: 12px; padding: 12px 14px; font-size: 13px; color: var(--soft); min-width: 0; }
+.mm-plain p { margin: 4px 0; line-height: 1.5; }
+.mm-math .mm-tex-block { display: block; overflow-x: auto; overflow-y: hidden; padding: 2px 0; color: var(--ink); }
+.mm-sym { margin-top: 8px; }
+.mm-sym td:first-child { white-space: nowrap; color: var(--ink); width: 1%; }
+@media (max-width: 900px) { .mm-eq { grid-template-columns: 1fr; } }

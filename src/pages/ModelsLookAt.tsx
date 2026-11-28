@@ -3,6 +3,7 @@ import { Card, PageHead, Segmented } from "../ui";
 import { num, PALETTE, pct } from "../theme";
 import type { Props } from "../App";
 import "./models-look-at.css";
+import { ModelMap } from "./ModelMap";
 
 /* What the models look at (acuity_predict/feature_use.py -> insights.json "feature_use", joined with
    "model_inputs" for groups and value ranges). For every prediction: what is predicted, when the model is used,
@@ -47,10 +48,12 @@ function InputsOutputs({ io, names, groups }: { io: IO[]; names: Record<string, 
     );
   };
   return (
-    <Card wide title="Inputs and outputs of every model" sub="Each model takes input variables from the baby's board and produces output variables. The final models make every prediction in the app; their parts, the reference and the models tested but not used are folded below.">
-      {io.filter((m) => m.kind === "final").map(one)}
-      <details className="sc-details"><summary>Their parts, the reference curve, and the models tested but not used</summary>
-        {io.filter((m) => m.kind !== "final").map(one)}
+    <Card wide title="All models at a glance" sub="The same inputs and outputs as above, every model in one list.">
+      <details className="sc-details"><summary>Show the input and output variables of every model</summary>
+        {io.filter((m) => m.kind === "final").map(one)}
+        <details className="sc-details inner"><summary>Their parts, the reference curve, and the models tested but not used</summary>
+          {io.filter((m) => m.kind !== "final").map(one)}
+        </details>
       </details>
     </Card>
   );
@@ -136,6 +139,7 @@ export default function ModelsLookAt({ data, mode }: Props) {
     <div className="page">
       <PageHead eyebrow="Models" title="What the models look at"
         lead="Every model takes input variables from the baby's board (at the moment of the prediction and the boards before it, never later) and produces output variables. First, each model's inputs and outputs; then, for each prediction, how much each input matters and which way it pushes the outputs." />
+      {data.model_io && <ModelMap io={data.model_io} names={use.names} help={use.help} groups={groups} mode={mode} />}
       {data.model_io && <InputsOutputs io={data.model_io} names={use.names} groups={groups} />}
 
       <Card wide title="How to read the tables below" sub={`The models shown are the ones trained on ${use.trained_on} (the last month of the test), with the inputs and settings that month chose.`}>
