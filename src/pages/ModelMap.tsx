@@ -15,7 +15,7 @@ type Layer = { layer: string; kind: string; plain: string; shape: string; activa
 type Arch = { summary: string; total: number; receptive_field?: number; rows: Layer[]; training: [string, string | number][]; latex: string[]; symbols: [string, string][] };
 export type IO = { key: string; kind: "final" | "part" | "tested"; name: string; how: string; inputs_note: string; extra_inputs: string[]; inputs: string[];
   starting_point: string[]; outputs: Out[]; y?: { label: string; sub: string }[]; importance: Record<string, number>; odds: Record<string, number>; equation: Eq;
-  architecture?: Arch | null; training?: Train | null };
+  architecture?: Arch | null; training?: Train | null; diagram?: string | null };
 type Train = { plain: string; rows: [string, string][] };
 
 const KINDS: [IO["kind"], string][] = [["final", "Final models (make the predictions in the app)"], ["part", "Their parts and the reference"], ["tested", "Tested, not used"]];
@@ -148,6 +148,14 @@ export function ModelMap({ io, names, help, groups, mode }: { io: IO[]; names: R
         <span className="mla-muted">Line thickness and % = how much the model relies on the input. Hover a box for details.</span>
       </div>
 
+      {m.diagram && (
+        <figure className="mm-fig">
+          <span className="mla-io-h">How the model is built (diagram)</span>
+          <div className="mm-fig-svg" dangerouslySetInnerHTML={{ __html: m.diagram }} />
+          <figcaption><b>{m.name}.</b> Teal: inputs; violet: learned in training; grey: fixed calculations; amber: fitted on the validation days;
+            coral: outputs. Arrows show how the inputs flow to the outputs. The same figure is in the guide.</figcaption>
+        </figure>)}
+
       {m.training && <Training t={m.training} all={io} />}
 
       <div className="mm-eq">
@@ -201,23 +209,12 @@ function Training({ t, all }: { t: Train; all: IO[] }) {
 /* Deep-learning models only: every layer in order (acuity_predict/architecture.py reads the numbers from the PyTorch
    modules), as a strip for a quick look and as a table with shapes, activations and learned numbers; then the
    training settings and the building-block equations. */
-function Architecture({ a, name }: { a: Arch; name: string }) {
+function Architecture({ a }: { a: Arch; name?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="mm-arch">
-      <span className="mla-io-h">Network architecture, layer by layer</span>
+      <span className="mla-io-h">Network layers in detail</span>
       <p>{a.summary} <b>{a.total.toLocaleString()}</b> numbers are learned in training.</p>
-      <div className="mm-strip" role="list" aria-label={`${name}: layers in order`}>
-        {a.rows.map((r, i) => (
-          <div key={r.layer} className="mm-step" role="listitem">
-            {i > 0 && <i aria-hidden>→</i>}
-            <div className={`mm-layer ${r.group}`} title={`${r.layer}: ${r.plain}`}>
-              <b>{r.layer}</b>
-              <span>{r.shape}</span>
-              {r.activation !== "none" && <small>{r.activation}</small>}
-            </div>
-          </div>))}
-      </div>
       <button className="mla-toggle" onClick={() => setOpen(!open)}>{open ? "Hide the layer table and equations" : "Show the layer table, training settings and equations"}</button>
       {open && (
         <>

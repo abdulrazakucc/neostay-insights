@@ -51,21 +51,19 @@
 .mm-math .mm-tex-block { display: block; overflow-x: auto; overflow-y: hidden; padding: 2px 0; color: var(--ink); }
 .mm-sym { margin-top: 8px; }
 .mm-sym td:first-child { white-space: nowrap; color: var(--ink); width: 1%; }
+.mm-fig { margin: 16px 0 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--fig-bg, #fff); }
+.mm-fig-svg { overflow-x: auto; }
+.mm-fig-svg svg { display: block; width: 100%; height: auto; min-width: 680px; margin: 6px auto 4px; }
+.mm-fig figcaption { font-size: 12px; color: var(--soft); line-height: 1.5; }
+:root[data-theme="dark"] .mm-fig { --fig-bg: #151b26; --fig-ink: #e8ecf3; --fig-soft: #a8b0bf; --fig-line: #8d96a8; --fig-group: #5a6375;
+  --fig-in-fill: #10353a; --fig-in-line: #5fd0d2; --fig-learn-fill: #262447; --fig-learn-line: #b3a9f5; --fig-op-fill: #222a38; --fig-op-line: #8d96a8;
+  --fig-param-fill: #3a2f17; --fig-param-line: #e2b55a; --fig-out-fill: #3d2219; --fig-out-line: #f29a74; }
 .mm-train { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(0, 144, 150, 0.07); border: 1px solid var(--line); font-size: 13px; color: var(--soft); }
 .mm-train > p { margin: 4px 0 8px; line-height: 1.5; color: var(--ink); }
 .mm-train .mla-table td { padding: 4px 6px; border-top: 1px solid var(--line); vertical-align: top; }
 .mm-train .mla-table td:first-child { width: 190px; font-weight: 600; color: var(--ink); }
 .mm-arch { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--soft); }
 .mm-arch > p { margin: 4px 0 10px; line-height: 1.5; }
-.mm-strip { display: flex; flex-wrap: wrap; gap: 8px 0; align-items: stretch; }
-.mm-step { display: flex; align-items: center; }
-.mm-step > i { font-style: normal; color: var(--muted); padding: 0 6px; }
-.mm-layer { display: grid; gap: 2px; padding: 6px 9px; border-radius: 10px; background: var(--chip); border: 1px solid var(--line); min-width: 104px; max-width: 170px; font-size: 11.5px; }
-.mm-layer b { color: var(--ink); font-size: 12px; line-height: 1.25; }
-.mm-layer span { font-variant-numeric: tabular-nums; color: var(--soft); }
-.mm-layer small { color: var(--muted); font-size: 10.5px; line-height: 1.25; }
-.mm-layer.input { background: rgba(0, 144, 150, 0.09); }
-.mm-layer.output { background: rgba(235, 104, 52, 0.10); }
 .mm-arch-table { margin-top: 10px; min-width: 760px; }
 .mm-arch-table th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 700; padding: 4px 6px; border-bottom: 1px solid var(--line); }
 .mm-arch-table td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
