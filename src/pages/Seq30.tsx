@@ -5,132 +5,182 @@ import { axis, base, num, PALETTE } from "../theme";
 import type { Props } from "../App";
 import "./models-look-at.css";
 
-/* The 30-day sequential forecast study (acuity_predict/seq30.py -> insights.json "seq30"): every model predicts each of
-   the next 30 days (one of five nurse ratios, or left the unit), trained three ways (synthetic only, real only, both)
-   and tested on the last 30 days of the real boards and of the synthetic unit, which no model has seen. Training,
-   validation and test scores side by side; the deep-learning training curves; why deep learning does not win here. */
+/* The 30-day condition forecast, fair comparison (acuity_predict/seq30.py -> insights.json "seq30", version 2): every
+   algorithm is a one-step model rolled forward day by day the same way, on the same selected variables, trained on
+   synthetic data only, tested on the last 30 days of the real boards and of the synthetic unit. Shows how the variables
+   were chosen, training/validation/test scores, the day-by-day picture, which variables each algorithm relies on, the
+   deep-learning training curves and what it means. */
 
-type Ev = { n: number; babies: number; ibs: number; ibs_ci?: number[]; c_index: number; brier_7d: number; median_abs_error_days: number;
-  coverage_80: number; state?: Record<string, { n: number; log_loss: number; accuracy: number }>; state_log_loss_1_30?: number | null };
-type M = { kind: string; train: Ev; validation: Ev; test_real: Ev; test_synthetic: Ev; curve?: { epoch: number; train_loss: number; validation_loss: number }[];
-  epochs?: number; best_epoch?: number; parameters?: number; seconds?: number };
-type Arm = { arm: string; n: Record<string, number>; train_origins: number; train_babies: number; models: Record<string, M> };
+type Ev = { n: number; babies: number; log_loss_1_30: number; log_loss_ci?: number[]; accuracy_1_30: number; brier_1_30: number;
+  log_loss_by_day: (number | null)[]; accuracy_by_day: (number | null)[]; ibs: number; ibs_ci?: number[]; c_index: number };
+type M = { name: string; family: string; settings: any; grid?: { settings: any; validation_log_loss: number }[]; train: Ev; validation: Ev; test_real: Ev;
+  test_synthetic: Ev; importance?: number[]; curve?: { epoch: number; train_loss: number; validation_loss: number }[]; epochs?: number; best_epoch?: number;
+  parameters?: number; seconds?: number };
+type Sel = { candidates: string[]; importance: { gbm: number[]; logistic: number[] }; average_share: number[]; order: string[];
+  curve: { k: number; gbm: number; logistic: number; mean: number }[]; best_k: number; se: number; selected_k: number; selected: string[] };
+type Tgt = { target: string; name: string; labels: string[]; n: Record<string, number>; babies: Record<string, number>; step_inputs: string[]; selection: Sel; models: Record<string, M> };
 
-const NAMES: Record<string, string> = {
-  km: "Average stay curve (Kaplan–Meier)", logit_hazard: "Logistic hazard", gbm_hazard: "Boosted-tree hazard", markov: "Markov chain",
-  gbm_direct: "Boosted-tree classifier (day as input)", tcn_direct: "TCN", grud_direct: "GRU-D", seq_gru: "Sequential GRU", seq_transformer: "Sequential Transformer",
-};
-const KIND: Record<string, [string, string]> = {
-  reference: ["Reference", "o"], traditional: ["Traditional ML", "p"], traditional_sequential: ["Traditional, sequential", "p"],
-  deep_direct: ["Deep learning, all days at once", "s"], deep_sequential: ["Deep learning, sequential", "s"],
-};
-const ARMS = [{ key: "S", label: "Trained on synthetic only" }, { key: "R", label: "Trained on real only" }, { key: "SR", label: "Trained on both" }];
 const METRICS = [
-  { key: "ibs", label: "Stay: remaining-stay error", lower: true, d: 3 },
-  { key: "state", label: "Daily state: log loss, days 1–30", lower: true, d: 3 },
-  { key: "c_index", label: "Stay: ranking (C-index)", lower: false, d: 3 },
+  { key: "log_loss_1_30", label: "30-day log loss", lower: true, d: 3, pct: false, sub: "How surprised the forecast is by what happened, averaged over days 1–30 (lower is better)." },
+  { key: "accuracy_1_30", label: "Right state", lower: false, d: 1, pct: true, sub: "How often the most likely state was the one that happened, days 1–30." },
+  { key: "brier_1_30", label: "Brier score", lower: true, d: 3, pct: false, sub: "Squared error of the chances, days 1–30 (lower is better)." },
+  { key: "ibs", label: "Stay error", lower: true, d: 3, pct: false, sub: "Remaining-stay error (integrated Brier score) of the chance of having left, from the same forecast." },
+  { key: "c_index", label: "Stay ranking", lower: false, d: 3, pct: false, sub: "Who leaves first, ranked correctly (C-index, higher is better)." },
 ];
-const val = (e: Ev | undefined, k: string) => (!e ? null : k === "state" ? e.state_log_loss_1_30 ?? null : (e as any)[k] as number);
+const fmtSet = (s: any) => (s && typeof s === "object" ? Object.entries(s).map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`).join(", ") : String(s ?? ""));
 
 export default function Seq30({ data, mode }: Props) {
   const s = data.seq30;
-  const [arm, setArm] = useState("S");
-  const [metric, setMetric] = useState("ibs");
   const p = PALETTE[mode];
-  if (!s) return <div className="page"><PageHead eyebrow="Models" title="30-day sequential test" lead="Not built yet." /></div>;
-  const A: Arm = s.arms[arm] ?? Object.values(s.arms)[0];
-  const met = METRICS.find((x) => x.key === metric)!;
-  const keys = Object.keys(A.models).filter((k) => metric === "ibs" || metric === "c_index" || A.models[k].test_real.state_log_loss_1_30 != null);
-  const best = keys.reduce((b, k) => { const v = val(A.models[k].test_real, metric); const bv = b ? val(A.models[b].test_real, metric) : null;
-    return v != null && (bv == null || (met.lower ? v < bv : v > bv)) ? k : b; }, "" as string);
-  const w = s.windows ?? {};
+  const keys0: string[] = s?.targets ? Object.keys(s.targets) : [];
+  const [tk, setTk] = useState(keys0.includes("breathing") ? "breathing" : keys0[0]);
+  const [metric, setMetric] = useState("log_loss_1_30");
+  const [byDay, setByDay] = useState("log_loss_by_day");
+  if (!s || s.version !== 2 || !keys0.length)
+    return <div className="page"><PageHead eyebrow="Models" title="30-day condition forecast" lead="Not built yet." /></div>;
+  const T: Tgt = s.targets[tk] ?? s.targets[keys0[0]];
+  const met = METRICS.find((m) => m.key === metric)!;
+  const mk = Object.keys(T.models);
+  const COL: Record<string, string> = { markov: p.muted, logistic: p.series[0], forest: p.band[2], gbm: p.series[1], seq_gru: p.series[2], seq_transformer: p.band[1] };
+  const v = (e: Ev | undefined) => (e ? ((e as any)[metric] as number) : null);
+  const f = (x: number | null | undefined) => (x == null ? "–" : met.pct ? `${(x * 100).toFixed(1)}%` : x.toFixed(met.d));
+  const best = mk.reduce((b, k) => { const x = v(T.models[k].test_real), bx = b ? v(T.models[b].test_real) : null;
+    return x != null && (bx == null || (met.lower ? x < bx : x > bx)) ? k : b; }, "");
+  const sel = T.selection;
+  const names: Record<string, string> = data.feature_use?.names ?? {};
+  const nm = (id: string) => names[id] ?? id;
+  const tgtSeg = <Segmented options={keys0.map((k) => ({ key: k, label: s.targets[k].name }))} value={tk} onChange={setTk} />;
 
-  const ks = [...keys].reverse();
-  const bars = {
-      ...base(mode), tooltip: { ...base(mode).tooltip, trigger: "axis", axisPointer: { type: "shadow" } },
-      grid: { left: 210, right: 24, top: 34, bottom: 44 },
-    legend: { ...base(mode).legend, top: 0, bottom: undefined },
-      xAxis: { type: "value", ...axis(mode), name: met.label, nameLocation: "middle", nameGap: 26, min: metric === "c_index" ? 0.5 : 0 },
-      yAxis: { type: "category", data: ks.map((k) => NAMES[k] ?? k), ...axis(mode), axisLabel: { color: p.soft, fontSize: 11 } },
-      series: [
-        { name: "Test: real (last 30 days)", type: "bar", barGap: "10%", data: ks.map((k) => val(A.models[k].test_real, metric)), itemStyle: { color: p.series[0], borderRadius: [0, 4, 4, 0] } },
-        { name: "Test: synthetic (last 30 days)", type: "bar", data: ks.map((k) => val(A.models[k].test_synthetic, metric)), itemStyle: { color: p.muted, borderRadius: [0, 4, 4, 0] } },
-      ],
-  };
-
-  const dlKeys = Object.keys(A.models).filter((k) => A.models[k].curve);
-  const curve = (k: string) => ({
-    ...base(mode), grid: { left: 44, right: 10, top: 24, bottom: 36 },
-    title: { text: NAMES[k], left: 0, top: 0, textStyle: { color: p.ink, fontSize: 12, fontWeight: 600 } },
-    xAxis: { type: "category", data: A.models[k].curve!.map((c) => c.epoch), ...axis(mode), name: "epoch", nameLocation: "middle", nameGap: 22 },
-    yAxis: { type: "value", ...axis(mode), scale: true },
-    legend: { show: false },
+  const selChart = {
+    ...base(mode), grid: { left: 54, right: 18, top: 34, bottom: 44 }, legend: { ...base(mode).legend, top: 0, bottom: undefined },
+    xAxis: { type: "category", data: sel.curve.map((c) => c.k), name: "number of variables kept (top k by importance)", nameLocation: "middle", nameGap: 26, ...axis(mode) },
+    yAxis: { type: "value", scale: true, name: "hold-out log loss", ...axis(mode) },
     series: [
-      { name: "Training loss", type: "line", data: A.models[k].curve!.map((c) => c.train_loss), lineStyle: { width: 2, color: p.series[2] }, itemStyle: { color: p.series[2] }, symbolSize: 4 },
-      { name: "Validation loss", type: "line", data: A.models[k].curve!.map((c) => c.validation_loss), lineStyle: { width: 2, color: p.series[1], type: "dashed" }, itemStyle: { color: p.series[1] }, symbolSize: 4 },
+      { name: "Gradient-boosted trees", type: "line", data: sel.curve.map((c) => c.gbm), lineStyle: { width: 2, color: p.series[1] }, itemStyle: { color: p.series[1] }, symbolSize: 7 },
+      { name: "Logistic regression", type: "line", data: sel.curve.map((c) => c.logistic), lineStyle: { width: 2, color: p.series[0] }, itemStyle: { color: p.series[0] }, symbolSize: 7 },
+      { name: "Average", type: "line", data: sel.curve.map((c) => c.mean), lineStyle: { width: 2, type: "dashed", color: p.soft }, itemStyle: { color: p.soft }, symbolSize: 7,
+        markLine: { symbol: "none", label: { formatter: `kept: ${sel.selected_k}`, color: p.ink, position: "insideEndBottom" }, lineStyle: { color: p.ink, type: "solid" }, data: [{ xAxis: String(sel.selected_k) }] } },
+    ],
+  };
+  const top = sel.order.slice(0, Math.max(20, sel.selected_k));
+  const idx = (id: string) => sel.candidates.indexOf(id);
+  const maxShare = Math.max(...sel.average_share);
+
+  const rev = [...mk].reverse();
+  const bars = {
+    ...base(mode), tooltip: { ...base(mode).tooltip, axisPointer: { type: "shadow" } }, grid: { left: 210, right: 24, top: 34, bottom: 44 },
+    legend: { ...base(mode).legend, top: 0, bottom: undefined },
+    xAxis: { type: "value", ...axis(mode), name: met.label, nameLocation: "middle", nameGap: 26, scale: true },
+    yAxis: { type: "category", data: rev.map((k) => T.models[k].name), ...axis(mode), axisLabel: { color: p.soft, fontSize: 11 } },
+    series: [
+      { name: "Test: real (last 30 days)", type: "bar", data: rev.map((k) => v(T.models[k].test_real)), itemStyle: { color: p.series[0], borderRadius: [0, 4, 4, 0] } },
+      { name: "Test: synthetic (last 30 days)", type: "bar", data: rev.map((k) => v(T.models[k].test_synthetic)), itemStyle: { color: p.muted, borderRadius: [0, 4, 4, 0] } },
+    ],
+  };
+  const days = Array.from({ length: 30 }, (_, i) => i + 1);
+  const dayChart = {
+    ...base(mode), grid: { left: 54, right: 18, top: 50, bottom: 44 }, legend: { ...base(mode).legend, top: 0, bottom: undefined },
+    xAxis: { type: "category", data: days, name: "day ahead", nameLocation: "middle", nameGap: 26, ...axis(mode) },
+    yAxis: { type: "value", scale: true, name: byDay === "log_loss_by_day" ? "log loss" : "right state", ...axis(mode),
+      axisLabel: { ...axis(mode).axisLabel, formatter: byDay === "log_loss_by_day" ? undefined : (x: number) => `${Math.round(x * 100)}%` } },
+    series: mk.map((k) => ({ name: T.models[k].name, type: "line", showSymbol: false, data: (T.models[k].test_real as any)[byDay],
+      lineStyle: { width: 2, color: COL[k], type: k === "markov" ? "dashed" : "solid" }, itemStyle: { color: COL[k] } })),
+  };
+  const impKeys = mk.filter((k) => T.models[k].importance);
+  const impMax = Math.max(1e-9, ...impKeys.flatMap((k) => T.models[k].importance!.map((x) => Math.max(x, 0))));
+  const dlKeys = mk.filter((k) => T.models[k].curve);
+  const curve = (k: string) => ({
+    ...base(mode), grid: { left: 44, right: 10, top: 24, bottom: 36 }, legend: { show: false },
+    title: { text: T.models[k].name, left: 0, top: 0, textStyle: { color: p.ink, fontSize: 12, fontWeight: 600 } },
+    xAxis: { type: "category", data: T.models[k].curve!.map((c) => c.epoch), ...axis(mode), name: "epoch", nameLocation: "middle", nameGap: 22 },
+    yAxis: { type: "value", ...axis(mode), scale: true },
+    series: [
+      { name: "Training loss", type: "line", data: T.models[k].curve!.map((c) => c.train_loss), lineStyle: { width: 2, color: p.series[2] }, itemStyle: { color: p.series[2] }, symbolSize: 4 },
+      { name: "Validation loss", type: "line", data: T.models[k].curve!.map((c) => c.validation_loss), lineStyle: { width: 2, color: p.series[1], type: "dashed" }, itemStyle: { color: p.series[1] }, symbolSize: 4 },
     ],
   });
+  const w = s.windows ?? {};
 
-  const f = (v: number | null | undefined) => (v == null ? "–" : v.toFixed(met.d));
   return (
     <div className="page">
-      <PageHead eyebrow="Models" title="30-day sequential test on unseen days"
-        lead="Every model predicts each of a baby's next 30 days: one of the five nurse ratios, or left the unit. From that come the stay curve and the ratio on days 1, 3, 7 and 30. Each model was trained three ways and tested on the last 30 days of the real boards and of the synthetic unit, which no model had seen." />
+      <PageHead eyebrow="Models" title="30-day condition forecast: a fair comparison"
+        lead="Every algorithm forecasts each baby's condition day by day for the next 30 days in exactly the same way, from the same selected variables, trained on synthetic data only, and is tested on the last 30 days of the real boards and of the synthetic unit, which no algorithm has seen." />
 
-      <Card wide title="How the test was set up">
+      <Card wide title="How the comparison is made" right={tgtSeg}>
         <div className="mla-facts">
-          <div><b>Held out for testing:</b> the last 30 days of each dataset, never used for training or for choosing settings. Real boards: {w.real ?? "the last 30 days"} ({A.n.test_real} baby-days); synthetic unit: its last 30 simulated days ({A.n.test_synthetic} baby-days). The synthetic unit comes from a generator fitted on real boards before 18 July 2026, so it has not seen the real test days either.</div>
-          <div><b>Training:</b> the boards before the test window (a stay still running at the cut-off counts as still on the unit there); its last 30 days are the validation window (early stopping, recalibration). Three ways: synthetic only ({s.synthetic_stays.toLocaleString()} synthetic stays), real only, and both. This arm: {A.train_origins.toLocaleString()} baby-days from {A.train_babies.toLocaleString()} babies.</div>
-          <div><b>Sequential models</b> predict day by day: the day-1 outcome is an input to day 2, and so on to day 30. The deep sequential models were trained with the true previous day (teacher forcing) and tested with {s.paths} simulated paths per baby, each day's simulated state fed to the next day. The Markov chain does the same with a table of day-to-day changes.</div>
+          <div><b>What is forecast:</b> {T.name.toLowerCase()} on each of the next 30 days ({T.labels.join(", ")}). Days 1, 3, 7, 14 and 30 and the chance of still being on the unit come from the same forecast.</div>
+          <div><b>One rule for every algorithm:</b> a one-step model of the state on day d given the state on day d−1, the selected variables and the same step inputs (state on day d−1; {T.step_inputs.slice(-4).join("; ")}); the 30 days are then simulated with {s.paths} paths per baby, each day's simulated state fed to the next day. Training uses the true previous day; "left" is final.</div>
+          <div><b>Algorithms, one per family:</b> Markov chain (reference, counting), multinomial logistic regression (statistics), random forest and gradient-boosted trees (machine learning), GRU and Transformer (deep learning; they also read the selected variables over the last 28 shifts).</div>
+          <div><b>Data:</b> trained on {s.synthetic_stays.toLocaleString()} synthetic stays only ({T.n.train.toLocaleString()} baby-days); settings chosen on the last 30 days of the synthetic training period ({T.n.validation} baby-days). Tested on the real boards {w.real} ({T.n.test_real} baby-days, {T.babies.test_real} babies) and the synthetic unit {w.synthetic} ({T.n.test_synthetic} baby-days). The synthetic generator was fitted on real boards before 18 July 2026.</div>
         </div>
       </Card>
 
-      <Card wide title="Training, validation and test scores" sub="Lower is better for the remaining-stay error and the log loss; higher is better for the C-index. The best score on the real test is in bold."
-        right={<Segmented options={ARMS} value={arm} onChange={setArm} />}>
+      <Card wide title="Which variables matter, and which were kept" right={tgtSeg}
+        sub={`Done on synthetic data only, before any algorithm was compared: the training babies were split 80/20 by baby. Permutation importance: how much the one-step log loss on the 20% hold-out rises when a variable is shuffled across babies, for a boosted model and a logistic model fitted on the 80% with all ${sel.candidates.length} candidates; variables ranked by their average share; nested top-k sets fitted again; the smallest set no more than one standard error (paired, resampling babies) above the best set was kept: ${sel.selected_k} variables, used by every algorithm.`}>
+        <Chart option={selChart} height={260} label="Validation log loss against the number of variables kept" />
+        <div className="mm-scroll">
+          <table className="mla-table mm-arch-table">
+            <thead><tr><th>#</th><th>Variable</th><th>Share of importance</th><th className="mla-num">Boosted trees</th><th className="mla-num">Logistic</th><th>Kept</th></tr></thead>
+            <tbody>{top.map((id, i) => (
+              <tr key={id}><td className="mla-muted">{i + 1}</td><td><b>{nm(id)}</b><small>{id}</small></td>
+                <td className="mla-bar"><span className="mla-track"><i style={{ width: `${Math.min(100, (100 * sel.average_share[idx(id)]) / maxShare)}%`, background: p.series[0] }} /></span><b>{(sel.average_share[idx(id)] * 100).toFixed(1)}%</b></td>
+                <td className="mla-num">{sel.importance.gbm[idx(id)].toFixed(4)}</td><td className="mla-num">{sel.importance.logistic[idx(id)].toFixed(4)}</td>
+                <td>{sel.selected.includes(id) ? <span className="mla-chip w">kept</span> : ""}</td></tr>))}</tbody>
+          </table>
+        </div>
+        <p className="mla-muted" style={{ fontSize: 12 }}>Importance columns: rise in hold-out log loss when the variable is shuffled (0 or below = not used). The other {sel.candidates.length - top.length} variables had lower importance.</p>
+      </Card>
+
+      <Card wide title="Results: training, validation and test" sub={met.sub} right={tgtSeg}>
         <div style={{ marginBottom: 10 }}><Segmented options={METRICS.map((m) => ({ key: m.key, label: m.label }))} value={metric} onChange={setMetric} /></div>
         <div className="mm-scroll">
           <table className="mla-table mm-arch-table">
-            <thead><tr><th>Model</th><th>Type</th><th className="mla-num">Training</th><th className="mla-num">Validation</th><th className="mla-num">Test: real</th><th className="mla-num">Test: synthetic</th><th>Deep learning</th></tr></thead>
-            <tbody>{keys.map((k) => {
-              const m = A.models[k], [kl, kc] = KIND[m.kind] ?? [m.kind, "o"];
-              const ci = metric === "ibs" && m.test_real.ibs_ci ? ` (${m.test_real.ibs_ci[0].toFixed(3)}–${m.test_real.ibs_ci[1].toFixed(3)})` : "";
+            <thead><tr><th>Algorithm</th><th>Family</th><th className="mla-num">Training</th><th className="mla-num">Validation</th><th className="mla-num">Test: real</th><th className="mla-num">Test: synthetic</th><th>Settings chosen</th></tr></thead>
+            <tbody>{mk.map((k) => {
+              const m = T.models[k];
+              const ci = metric === "log_loss_1_30" ? m.test_real.log_loss_ci : metric === "ibs" ? m.test_real.ibs_ci : undefined;
               return (
-                <tr key={k}><td><b>{NAMES[k] ?? k}</b></td><td><span className={`mla-chip ${kc}`}>{kl}</span></td>
-                  <td className="mla-num">{f(val(m.train, metric))}</td><td className="mla-num">{f(val(m.validation, metric))}</td>
-                  <td className="mla-num">{k === best ? <b>{f(val(m.test_real, metric))}</b> : f(val(m.test_real, metric))}<small>{ci}</small></td>
-                  <td className="mla-num">{f(val(m.test_synthetic, metric))}</td>
-                  <td className="mla-muted">{m.epochs ? `${m.epochs} epochs (best ${m.best_epoch}), ${num(m.parameters, 0)} numbers, ${Math.round(m.seconds ?? 0)} s` : ""}</td></tr>);
+                <tr key={k}><td><span className="mla-dot" style={{ background: COL[k] }} /><b>{m.name}</b></td><td>{m.family}</td>
+                  <td className="mla-num">{f(v(m.train))}</td><td className="mla-num">{f(v(m.validation))}</td>
+                  <td className="mla-num">{k === best ? <b>{f(v(m.test_real))}</b> : f(v(m.test_real))}{ci && <small>({ci[0].toFixed(3)}–{ci[1].toFixed(3)})</small>}</td>
+                  <td className="mla-num">{f(v(m.test_synthetic))}</td>
+                  <td className="mla-muted">{fmtSet(m.settings)}{m.epochs ? ` · ${m.epochs} epochs (best ${m.best_epoch}), ${num(m.parameters, 0)} numbers` : ""}</td></tr>);
             })}</tbody>
           </table>
         </div>
-        <p className="mla-muted" style={{ fontSize: 12 }}>Training = a sample of 3,000 training baby-days (or all, if fewer); a big gap between training and test means the model learned the training babies rather than general patterns. Real-test intervals: 95%, resampling whole babies. The real test has only {A.n.test_real} baby-days from about {A.models.km?.test_real.babies} babies, so differences under about 0.01 are within chance.</p>
-        <Chart option={bars} height={Math.max(260, keys.length * 44)} label={`${met.label} on the real and synthetic test, by model`} />
+        <p className="mla-muted" style={{ fontSize: 12 }}>Training = a sample of 3,000 training baby-days, forecast the same way; a large gap between training and test means the algorithm learned its training babies rather than general patterns. Real-test intervals: 95%, resampling whole babies; the best real-test score is in bold.</p>
+        <Chart option={bars} height={Math.max(260, mk.length * 50)} label={`${met.label} on the real and synthetic test, by algorithm`} />
       </Card>
 
-      <Card wide title="The daily state on days 1, 3, 7 and 30 (real test)" sub="Log loss (lower is better) and how often the most likely state was right; state = one of the five ratios or left the unit."
-        right={<Segmented options={ARMS} value={arm} onChange={setArm} />}>
+      <Card wide title="Day by day on the real test" sub="How each algorithm does on each of the 30 days ahead; the Markov chain (dashed) is the reference."
+        right={<Segmented options={[{ key: "log_loss_by_day", label: "Log loss" }, { key: "accuracy_by_day", label: "Right state" }]} value={byDay} onChange={setByDay} />}>
+        <Chart key={tk + byDay} option={dayChart} height={320} label="Log loss or accuracy by day ahead on the real test, by algorithm" />
+      </Card>
+
+      <Card wide title="Which variables each algorithm relies on" right={tgtSeg}
+        sub="Permutation importance of each final algorithm on the selected variables: rise in the one-step validation log loss when the variable is shuffled across babies (for the deep models, its whole 28-shift history). Darker = relied on more.">
         <div className="mm-scroll">
           <table className="mla-table mm-arch-table">
-            <thead><tr><th>Model</th>{s.eval_days.map((d: number) => <th key={d} className="mla-num">Day {d}</th>)}</tr></thead>
-            <tbody>{Object.keys(A.models).filter((k) => A.models[k].test_real.state).map((k) => (
-              <tr key={k}><td><b>{NAMES[k] ?? k}</b></td>{s.eval_days.map((d: number) => {
-                const e = A.models[k].test_real.state?.[String(d)];
-                return <td key={d} className="mla-num">{e ? `${e.log_loss.toFixed(3)} · ${Math.round(e.accuracy * 100)}% right` : "–"}<small>{e ? `${e.n} baby-days` : ""}</small></td>;
+            <thead><tr><th>Variable</th>{impKeys.map((k) => <th key={k} className="mla-num">{T.models[k].name.replace(" (deep learning)", "")}</th>)}</tr></thead>
+            <tbody>{sel.selected.map((id, j) => (
+              <tr key={id}><td><b>{nm(id)}</b></td>{impKeys.map((k) => {
+                const x = T.models[k].importance![j];
+                return <td key={k} className="mla-num" style={{ background: x > 0 ? `color-mix(in srgb, ${p.series[2]} ${Math.round(8 + (60 * x) / impMax)}%, transparent)` : undefined }}>{x.toFixed(4)}</td>;
               })}</tr>))}</tbody>
           </table>
         </div>
       </Card>
 
       {dlKeys.length > 0 && (
-        <Card wide title="How the deep-learning models trained" sub="Loss per epoch on the training baby-days (solid violet) and the validation days (dashed orange); training stops when validation stops improving, and the best epoch is kept. The validation loss is lower than the training loss because validation babies are followed for at most 30 days before the cut-off, so fewer days enter their loss, and because dropout is switched off for validation."
-          right={<Segmented options={ARMS} value={arm} onChange={setArm} />}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
-            {dlKeys.map((k) => <Chart key={k + arm + mode} option={curve(k)} height={200} label={`${NAMES[k]}: training and validation loss by epoch`} />)}
+        <Card wide title="How the deep-learning models trained" right={tgtSeg}
+          sub="One-step log loss per epoch on the training baby-days (solid violet) and the validation days (dashed orange); training stops when validation stops improving, and the best epoch is kept.">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 12 }}>
+            {dlKeys.map((k) => <Chart key={k + tk + mode} option={curve(k)} height={210} label={`${T.models[k].name}: training and validation loss by epoch`} />)}
           </div>
         </Card>)}
 
       {s.review && (
-        <Card wide title="Why deep learning does not win here, and training on synthetic data only">
+        <Card wide title="What it means">
           <div className="mla-facts">{s.review.map((t: string, i: number) => <div key={i} dangerouslySetInnerHTML={{ __html: t }} />)}</div>
         </Card>)}
     </div>
