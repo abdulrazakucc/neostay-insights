@@ -21,7 +21,7 @@ type Train = { plain: string; rows: [string, string][] };
 const KINDS: [IO["kind"], string][] = [["final", "Final models (make the predictions in the app)"], ["part", "Their parts and the reference"], ["tested", "Tested, not used"]];
 const W = 1080, LX = 0, LW = 300, MX = 430, MW = 220, RX = 780, RW = 300, ROW = 26, HEAD = 22, OUTH = 38, TOP = 30;
 
-function Tex({ src, block }: { src: string; block?: boolean }) {
+export function Tex({ src, block }: { src: string; block?: boolean }) {
   const html = useMemo(() => { try { return katex.renderToString(src, { displayMode: !!block, throwOnError: false }); } catch { return src; } }, [src, block]);
   return <span className={block ? "mm-tex-block" : "mm-tex"} dangerouslySetInnerHTML={{ __html: html }} />;
 }

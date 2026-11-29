@@ -8,6 +8,7 @@ import Counts from "./pages/Counts";
 import Scorecard from "./pages/Scorecard";
 import ModelsLookAt from "./pages/ModelsLookAt";
 import Seq30 from "./pages/Seq30";
+import Algorithms from "./pages/Algorithms";
 import Guide from "./pages/Guide";
 import Metrics from "./pages/Metrics";
 import BayesNet from "./pages/BayesNet";
@@ -49,6 +50,7 @@ function pagesFor(center: any): Page[] {
       { key: "c-generation", label: "Generation and reports", group: g2, icon: "⚙", el: (pp: any) => <Generation {...pp} generatorsPage={<Synthetic {...pp} />} /> },
       { key: "bayes", label: "Bayesian network", group: "Reasoning", icon: "⌬", el: BayesNet },
       { key: "scorecard", label: "How good are the predictions?", group: "Models", icon: "★", el: Scorecard },
+      { key: "algorithms", label: "Algorithms and variables", group: "Models", icon: "∑", el: Algorithms },
       { key: "inputs", label: "What the models look at", group: "Models", icon: "☰", el: ModelsLookAt },
       { key: "seq30", label: "30-day sequential test", group: "Models", icon: "⇥", el: Seq30 },
       { key: "metrics", label: "Metrics explained", group: "Models", icon: "ℹ", el: Metrics },
@@ -72,6 +74,7 @@ function pagesFor(center: any): Page[] {
     { key: "c-compare-off", label: "Real vs synthetic", group: g, icon: "⇄", disabled: "No real data available for this center: real-versus-synthetic comparison exists for Center 6 only." },
     { key: "bayes", label: "Bayesian network", group: "Reasoning (this center's synthetic data)", icon: "⌬", el: BayesNet },
     { key: "scorecard", label: "How good are the predictions?", group: "Models (evaluated on Center 6)", icon: "★", el: Scorecard },
+      { key: "algorithms", label: "Algorithms and variables", group: "Models (evaluated on Center 6)", icon: "∑", el: Algorithms },
       { key: "inputs", label: "What the models look at", group: "Models (evaluated on Center 6)", icon: "☰", el: ModelsLookAt },
       { key: "seq30", label: "30-day sequential test", group: "Models (evaluated on Center 6)", icon: "⇥", el: Seq30 },
     { key: "metrics", label: "Metrics explained", group: "Models (evaluated on Center 6)", icon: "ℹ", el: Metrics },
