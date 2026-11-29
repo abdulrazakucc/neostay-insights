@@ -36,6 +36,8 @@ export default function Seq30({ data, mode }: Props) {
   const [tk, setTk] = useState(keys0.includes("breathing") ? "breathing" : keys0[0]);
   const [metric, setMetric] = useState("log_loss_1_30");
   const [byDay, setByDay] = useState("log_loss_by_day");
+  const [dSet, setDSet] = useState("test_real");
+  const [dMet, setDMet] = useState("accuracy");
   if (!s || s.version !== 2 || !keys0.length)
     return <div className="page"><PageHead eyebrow="Models" title="30-day condition forecast" lead="Not built yet." /></div>;
   const T: Tgt = s.targets[tk] ?? s.targets[keys0[0]];
@@ -151,6 +153,40 @@ export default function Seq30({ data, mode }: Props) {
         </div>
         <p className="mla-muted" style={{ fontSize: 12 }}>Training = a sample of 3,000 training baby-days, forecast the same way; a large gap between training and test means the algorithm learned its training babies rather than general patterns. Real-test intervals: 95%, resampling whole babies; the best real-test score is in bold.</p>
         <Chart option={bars} height={Math.max(260, mk.length * 50)} label={`${met.label} on the real and synthetic test, by algorithm`} />
+      </Card>
+
+      <Card wide title="Days 1, 3, 7 and 14, and the 30-day average" right={tgtSeg}
+        sub={dMet === "accuracy" ? "How often the most likely state was the one that happened (higher is better). Best in each column in bold." : "Log loss: how surprised the forecast is by what happened (lower is better). Best in each column in bold."}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+          <Segmented options={[{ key: "test_real", label: "Test: real" }, { key: "test_synthetic", label: "Test: synthetic" }, { key: "validation", label: "Validation" }, { key: "train", label: "Training" }]} value={dSet} onChange={setDSet} />
+          <Segmented options={[{ key: "accuracy", label: "Right state" }, { key: "log_loss", label: "Log loss" }]} value={dMet} onChange={setDMet} />
+        </div>
+        {(() => {
+          const tdays: number[] = s.table_days ?? [1, 3, 7, 14];
+          const acc = dMet === "accuracy";
+          const cell = (k: string, d: number | null) => {
+            const e = (T.models[k] as any)[dSet] as Ev;
+            return d == null ? (acc ? e.accuracy_1_30 : e.log_loss_1_30) : (acc ? e.accuracy_by_day : e.log_loss_by_day)[d - 1];
+          };
+          const cols: (number | null)[] = [...tdays, null];
+          const bestOf = (d: number | null) => mk.reduce((b, k) => { const x = cell(k, d), bx = b ? cell(b, d) : null;
+            return x != null && (bx == null || (acc ? x > bx : x < bx)) ? k : b; }, "");
+          const bests = cols.map(bestOf);
+          const show = (x: number | null | undefined) => (x == null ? "–" : acc ? `${(x * 100).toFixed(0)}%` : x.toFixed(3));
+          const grade = (k: string) => (T as any).verdicts?.[k]?.split(": ")[0];
+          return (
+            <div className="mm-scroll">
+              <table className="mla-table mm-arch-table">
+                <thead><tr><th>Algorithm</th>{tdays.map((d) => <th key={d} className="mla-num">Day {d}</th>)}<th className="mla-num">Average, days 1–30</th><th>How good it is (real babies)</th></tr></thead>
+                <tbody>{mk.map((k) => (
+                  <tr key={k}><td><span className="mla-dot" style={{ background: COL[k] }} /><b>{T.models[k].name}</b></td>
+                    {cols.map((d, i) => <td key={i} className="mla-num">{bests[i] === k ? <b>{show(cell(k, d))}</b> : show(cell(k, d))}</td>)}
+                    <td style={{ minWidth: 320 }}>{grade(k) && <span className={`mla-chip ${{ Good: "w", Fair: "p", Weak: "o", Reference: "s" }[grade(k) as string] ?? "o"}`} style={{ marginRight: 6 }}>{grade(k)}</span>}
+                      {(T as any).verdicts?.[k]?.split(": ").slice(1).join(": ")}</td></tr>))}</tbody>
+              </table>
+            </div>);
+        })()}
+        <p className="mla-muted" style={{ fontSize: 12 }}>Good = more often right than the Markov reference and not much less sure of itself; fair = about as often right; weak = less often right. Comments are about the real test, the one that matters.</p>
       </Card>
 
       <Card wide title="Day by day on the real test" sub="How each algorithm does on each of the 30 days ahead; the Markov chain (dashed) is the reference."
