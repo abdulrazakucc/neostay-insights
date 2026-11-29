@@ -11,8 +11,12 @@ import { PALETTE, pct } from "../theme";
 
 type Out = { name: string; symbol: string; values: string; meaning: string };
 type Eq = { plain: string; latex: string[]; symbols: [string, string][]; params: [string, string | number | null][] };
+type Layer = { layer: string; kind: string; plain: string; shape: string; activation: string; params: number; group: "input" | "network" | "output" };
+type Arch = { summary: string; total: number; receptive_field?: number; rows: Layer[]; training: [string, string | number][]; latex: string[]; symbols: [string, string][] };
 export type IO = { key: string; kind: "final" | "part" | "tested"; name: string; how: string; inputs_note: string; extra_inputs: string[]; inputs: string[];
-  starting_point: string[]; outputs: Out[]; y?: { label: string; sub: string }[]; importance: Record<string, number>; odds: Record<string, number>; equation: Eq };
+  starting_point: string[]; outputs: Out[]; y?: { label: string; sub: string }[]; importance: Record<string, number>; odds: Record<string, number>; equation: Eq;
+  architecture?: Arch | null; training?: Train | null };
+type Train = { plain: string; rows: [string, string][] };
 
 const KINDS: [IO["kind"], string][] = [["final", "Final models (make the predictions in the app)"], ["part", "Their parts and the reference"], ["tested", "Tested, not used"]];
 const W = 1080, LX = 0, LW = 300, MX = 430, MW = 220, RX = 780, RW = 300, ROW = 26, HEAD = 22, OUTH = 38, TOP = 30;
@@ -144,6 +148,8 @@ export function ModelMap({ io, names, help, groups, mode }: { io: IO[]; names: R
         <span className="mla-muted">Line thickness and % = how much the model relies on the input. Hover a box for details.</span>
       </div>
 
+      {m.training && <Training t={m.training} all={io} />}
+
       <div className="mm-eq">
         <div className="mm-plain">
           <span className="mla-io-h">In plain words</span>
@@ -161,7 +167,87 @@ export function ModelMap({ io, names, help, groups, mode }: { io: IO[]; names: R
             <table className="mla-table mm-sym"><tbody>{eq.symbols.map(([s, t]) => <tr key={s}><td><Tex src={s} /></td><td>{t}</td></tr>)}</tbody></table>)}
         </div>
       </div>
+      {m.architecture && <Architecture a={m.architecture} name={m.name} />}
     </Card>
+  );
+}
+
+/* What the selected model learned from (io_spec.training): plain words and a table; a toggle shows every model's
+   training data side by side. */
+function Training({ t, all }: { t: Train; all: IO[] }) {
+  const [every, setEvery] = useState(false);
+  const pick = (m: IO, k: string) => m.training?.rows.find(([a]) => a === k)?.[1] ?? "";
+  return (
+    <div className="mm-train">
+      <span className="mla-io-h">Training data: what this model learned from</span>
+      <p>{t.plain}</p>
+      <table className="mla-table"><tbody>{t.rows.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>
+      <button className="mla-toggle" onClick={() => setEvery(!every)}>{every ? "Hide" : "Show"} the training data of every model</button>
+      {every && (
+        <div className="mm-scroll">
+          <table className="mla-table mm-arch-table">
+            <thead><tr><th>Model</th><th>Trained on</th><th>Rows it learned from</th><th>Tested on</th></tr></thead>
+            <tbody>{all.filter((m) => m.training).map((m) => (
+              <tr key={m.key}><td><b>{m.name}</b></td><td>{m.training!.plain}</td>
+                <td>{pick(m, "Rows it learned from") || pick(m, "Rows") || pick(m, "Its parts")}</td>
+                <td>{pick(m, "Tested on")}</td></tr>))}
+            </tbody>
+          </table>
+        </div>)}
+    </div>
+  );
+}
+
+/* Deep-learning models only: every layer in order (acuity_predict/architecture.py reads the numbers from the PyTorch
+   modules), as a strip for a quick look and as a table with shapes, activations and learned numbers; then the
+   training settings and the building-block equations. */
+function Architecture({ a, name }: { a: Arch; name: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mm-arch">
+      <span className="mla-io-h">Network architecture, layer by layer</span>
+      <p>{a.summary} <b>{a.total.toLocaleString()}</b> numbers are learned in training.</p>
+      <div className="mm-strip" role="list" aria-label={`${name}: layers in order`}>
+        {a.rows.map((r, i) => (
+          <div key={r.layer} className="mm-step" role="listitem">
+            {i > 0 && <i aria-hidden>→</i>}
+            <div className={`mm-layer ${r.group}`} title={`${r.layer}: ${r.plain}`}>
+              <b>{r.layer}</b>
+              <span>{r.shape}</span>
+              {r.activation !== "none" && <small>{r.activation}</small>}
+            </div>
+          </div>))}
+      </div>
+      <button className="mla-toggle" onClick={() => setOpen(!open)}>{open ? "Hide the layer table and equations" : "Show the layer table, training settings and equations"}</button>
+      {open && (
+        <>
+          <div className="mm-scroll">
+            <table className="mla-table mm-arch-table">
+              <thead><tr><th>#</th><th>Layer</th><th>Type</th><th>What it does</th><th>Size in → out</th><th>Activation</th><th className="mla-num">Learned numbers</th></tr></thead>
+              <tbody>
+                {a.rows.map((r, i) => (
+                  <tr key={r.layer}><td className="mla-muted">{i + 1}</td><td><b>{r.layer}</b></td><td>{r.kind}</td><td>{r.plain}</td>
+                    <td className="mla-num">{r.shape}</td><td>{r.activation}</td><td className="mla-num">{r.params ? r.params.toLocaleString() : "—"}</td></tr>))}
+                <tr className="mm-total"><td /><td colSpan={5}><b>Total</b></td><td className="mla-num"><b>{a.total.toLocaleString()}</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="mla-muted" style={{ fontSize: 12 }}>Sizes: "28 × 23" means 28 shifts, each with 23 numbers. Activations are the simple functions that let a
+            network bend: ReLU keeps positive values and sets negative ones to 0; ELU is a smooth ReLU; sigmoid squeezes a score into a chance between 0 and 1;
+            softmax turns several scores into chances that add up to 1; a GLU gate multiplies by a sigmoid to let a signal through or hold it back.</p>
+          <div className="mm-eq">
+            <div className="mm-plain">
+              <span className="mla-io-h">Training settings</span>
+              <table className="mla-table"><tbody>{a.training.map(([k, v]) => <tr key={k}><td>{k}</td><td><b>{typeof v === "number" ? v.toLocaleString() : v}</b></td></tr>)}</tbody></table>
+            </div>
+            <div className="mm-math">
+              <span className="mla-io-h">Inside the network (building-block equations)</span>
+              {a.latex.map((l) => <Tex key={l} src={l} block />)}
+              <table className="mla-table mm-sym"><tbody>{a.symbols.map(([s, t]) => <tr key={s}><td><Tex src={s} /></td><td>{t}</td></tr>)}</tbody></table>
+            </div>
+          </div>
+        </>)}
+    </div>
   );
 }
 
