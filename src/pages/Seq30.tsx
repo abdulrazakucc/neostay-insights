@@ -110,7 +110,8 @@ export default function Seq30({ data, mode }: Props) {
         <div className="mla-facts">
           <div><b>What is forecast:</b> {T.name.toLowerCase()} on each of the next 30 days ({T.labels.join(", ")}). Days 1, 3, 7, 14 and 30 and the chance of still being on the unit come from the same forecast.</div>
           <div><b>One rule for every algorithm:</b> a one-step model of the state on day d given the state on day d−1, the selected variables and the same step inputs (state on day d−1; {T.step_inputs.slice(-4).join("; ")}); the 30 days are then simulated with {s.paths} paths per baby, each day's simulated state fed to the next day. Training uses the true previous day; "left" is final.</div>
-          <div><b>Algorithms, one per family:</b> Markov chain (reference, counting), multinomial logistic regression (statistics), random forest and gradient-boosted trees (machine learning), GRU and Transformer (deep learning; they also read the selected variables over the last 28 shifts).</div>
+          <div><b>Algorithms, one per family:</b> Markov chain (reference, counting), multinomial logistic regression (statistics), random forest and gradient-boosted trees (machine learning), GRU and Transformer (deep learning).</div>
+          <div><b>Inputs, the same for every feature-based algorithm:</b> the selected variables with the baby's recent history (logistic regression and the trees: each variable today and 1, 3 and 7 days earlier; GRU and Transformer: each of the last 28 shifts), plus the step inputs. The Markov chain, the reference, uses only today's state, gestational-age band and time on the unit. <b>Outputs, the same for all six:</b> for every day 1–30, the chance of each state and of having left the unit.</div>
           <div><b>Data:</b> trained on {s.synthetic_stays.toLocaleString()} synthetic stays only ({T.n.train.toLocaleString()} baby-days); settings chosen on the last 30 days of the synthetic training period ({T.n.validation} baby-days). Tested on the real boards {w.real} ({T.n.test_real} baby-days, {T.babies.test_real} babies) and the synthetic unit {w.synthetic} ({T.n.test_synthetic} baby-days). The synthetic generator was fitted on real boards before 18 July 2026.</div>
         </div>
       </Card>
@@ -158,7 +159,7 @@ export default function Seq30({ data, mode }: Props) {
       </Card>
 
       <Card wide title="Which variables each algorithm relies on" right={tgtSeg}
-        sub="Permutation importance of each final algorithm on the selected variables: rise in the one-step validation log loss when the variable is shuffled across babies (for the deep models, its whole 28-shift history). Darker = relied on more.">
+        sub="Permutation importance of each final algorithm on the selected variables: rise in the one-step validation log loss when the variable is shuffled across babies, together with its history (1, 3 and 7 days earlier for the tabular algorithms; the whole 28-shift history for the deep models). Darker = relied on more.">
         <div className="mm-scroll">
           <table className="mla-table mm-arch-table">
             <thead><tr><th>Variable</th>{impKeys.map((k) => <th key={k} className="mla-num">{T.models[k].name.replace(" (deep learning)", "")}</th>)}</tr></thead>
