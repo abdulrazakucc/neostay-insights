@@ -43,7 +43,7 @@ export default function Seq30({ data, mode }: Props) {
   const T: Tgt = s.targets[tk] ?? s.targets[keys0[0]];
   const met = METRICS.find((m) => m.key === metric)!;
   const mk = Object.keys(T.models);
-  const COL: Record<string, string> = { markov: p.muted, logistic: p.series[0], forest: p.band[2], gbm: p.series[1], seq_gru: p.series[2], seq_transformer: p.band[1] };
+  const COL: Record<string, string> = { markov: p.muted, semi_markov: p.soft, ensemble: p.ink, logistic: p.series[0], forest: p.band[2], gbm: p.series[1], seq_gru: p.series[2], seq_transformer: p.band[1] };
   const v = (e: Ev | undefined) => (e ? ((e as any)[metric] as number) : null);
   const f = (x: number | null | undefined) => (x == null ? "–" : met.pct ? `${(x * 100).toFixed(1)}%` : x.toFixed(met.d));
   const best = mk.reduce((b, k) => { const x = v(T.models[k].test_real), bx = b ? v(T.models[b].test_real) : null;
@@ -86,7 +86,7 @@ export default function Seq30({ data, mode }: Props) {
     yAxis: { type: "value", scale: true, name: byDay === "log_loss_by_day" ? "log loss" : "right state", ...axis(mode),
       axisLabel: { ...axis(mode).axisLabel, formatter: byDay === "log_loss_by_day" ? undefined : (x: number) => `${Math.round(x * 100)}%` } },
     series: mk.map((k) => ({ name: T.models[k].name, type: "line", showSymbol: false, data: (T.models[k].test_real as any)[byDay],
-      lineStyle: { width: 2, color: COL[k], type: k === "markov" ? "dashed" : "solid" }, itemStyle: { color: COL[k] } })),
+      lineStyle: { width: k === "ensemble" ? 3 : 2, color: COL[k], type: k === "markov" || k === "semi_markov" ? "dashed" : "solid" }, itemStyle: { color: COL[k] } })),
   };
   const impKeys = mk.filter((k) => T.models[k].importance);
   const impMax = Math.max(1e-9, ...impKeys.flatMap((k) => T.models[k].importance!.map((x) => Math.max(x, 0))));
@@ -112,7 +112,7 @@ export default function Seq30({ data, mode }: Props) {
         <div className="mla-facts">
           <div><b>What is forecast:</b> {T.name.toLowerCase()} on each of the next 30 days ({T.labels.join(", ")}). Days 1, 3, 7, 14 and 30 and the chance of still being on the unit come from the same forecast.</div>
           <div><b>One rule for every algorithm:</b> a one-step model of the state on day d given the state on day d−1, the selected variables and the same step inputs (state on day d−1; {T.step_inputs.slice(-4).join("; ")}); the 30 days are then simulated with {s.paths} paths per baby, each day's simulated state fed to the next day. Training uses the true previous day; "left" is final.</div>
-          <div><b>Algorithms, one per family:</b> Markov chain (reference, counting), multinomial logistic regression (statistics), random forest and gradient-boosted trees (machine learning), GRU and Transformer (deep learning).</div>
+          <div><b>Algorithms, one per family:</b> Markov chain (reference, counting) and semi-Markov chain (also how long the baby has been in today's state), multinomial logistic regression (statistics), random forest and gradient-boosted trees (machine learning), GRU and Transformer (deep learning, each the average of {s.dl?.seeds ?? 3} training runs, trained partly on their own simulated days), and the ensemble: the equal average of all of them. Every fitted algorithm's chances are softened by a temperature chosen on the validation days.</div>
           <div><b>Inputs, the same for every feature-based algorithm:</b> the selected variables with the baby's recent history (logistic regression and the trees: each variable today and 1, 3 and 7 days earlier; GRU and Transformer: each of the last 28 shifts), plus the step inputs. The Markov chain, the reference, uses only today's state, gestational-age band and time on the unit. <b>Outputs, the same for all six:</b> for every day 1–30, the chance of each state and of having left the unit.</div>
           <div><b>Data:</b> trained on {s.synthetic_stays.toLocaleString()} synthetic stays only ({T.n.train.toLocaleString()} baby-days); settings chosen on the last 30 days of the synthetic training period ({T.n.validation} baby-days). Tested on the real boards {w.real} ({T.n.test_real} baby-days, {T.babies.test_real} babies) and the synthetic unit {w.synthetic} ({T.n.test_synthetic} baby-days). The synthetic generator was fitted on real boards before 18 July 2026.</div>
         </div>
