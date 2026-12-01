@@ -8,6 +8,7 @@ import Counts from "./pages/Counts";
 import Scorecard from "./pages/Scorecard";
 import ModelsLookAt from "./pages/ModelsLookAt";
 import Seq30 from "./pages/Seq30";
+import Flow from "./pages/Flow";
 import Algorithms from "./pages/Algorithms";
 import Guide from "./pages/Guide";
 import Metrics from "./pages/Metrics";
@@ -53,6 +54,7 @@ function pagesFor(center: any): Page[] {
       { key: "algorithms", label: "Algorithms and variables", group: "Models", icon: "∑", el: Algorithms },
       { key: "inputs", label: "What the models look at", group: "Models", icon: "☰", el: ModelsLookAt },
       { key: "seq30", label: "30-day condition forecast", group: "Models", icon: "⇥", el: Seq30 },
+      { key: "flow", label: "Babies joining & leaving", group: "Models", icon: "⇅", el: Flow },
       { key: "metrics", label: "Metrics explained", group: "Models", icon: "ℹ", el: Metrics },
       { key: "predictive", label: "Predictive modeling & evaluation", group: "Models", icon: "◆", el: Predictive,
         subs: [["overview", "Forecasting overview"], ["experiments", "Learning from synthetic data"], ["calibration", "Calibration"], ["explain", "What drives the stay"],
@@ -77,6 +79,7 @@ function pagesFor(center: any): Page[] {
       { key: "algorithms", label: "Algorithms and variables", group: "Models (evaluated on Center 6)", icon: "∑", el: Algorithms },
       { key: "inputs", label: "What the models look at", group: "Models (evaluated on Center 6)", icon: "☰", el: ModelsLookAt },
       { key: "seq30", label: "30-day condition forecast", group: "Models (evaluated on Center 6)", icon: "⇥", el: Seq30 },
+      { key: "flow", label: "Babies joining & leaving", group: "Models (this center)", icon: "⇅", el: Flow },
     { key: "metrics", label: "Metrics explained", group: "Models (evaluated on Center 6)", icon: "ℹ", el: Metrics },
     { key: "predictive", label: "Predictive modeling & evaluation", group: "Models (evaluated on Center 6)", icon: "◆", el: Predictive,
         subs: [["overview", "Forecasting overview"], ["experiments", "Learning from synthetic data"], ["calibration", "Calibration"], ["explain", "What drives the stay"],
