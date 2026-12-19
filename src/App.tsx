@@ -9,6 +9,7 @@ import Scorecard from "./pages/Scorecard";
 import ModelsLookAt from "./pages/ModelsLookAt";
 import Seq30 from "./pages/Seq30";
 import Flow from "./pages/Flow";
+import Busyness from "./pages/Busyness";
 import Algorithms from "./pages/Algorithms";
 import Guide from "./pages/Guide";
 import Metrics from "./pages/Metrics";
@@ -43,6 +44,7 @@ function pagesFor(center: any): Page[] {
         subs: [["sets", "What sets the ratio"], ["at-ratio", "Babies at each ratio"], ["per-baby", "Nursing per baby"], ["through", "Ratio through the stay"], ["changes", "Shift-to-shift changes"]] },
       { key: "counts", label: "Counts: real & synthetic", group: g1, icon: "#", el: Counts,
         subs: [["stays", "Stays"], ["care", "Care"], ["unit", "Admissions & census"], ["nursing", "Nursing by skill"], ["staff", "Nurse shifts"]] },
+      { key: "busyness", label: "How busy is the unit?", group: g1, icon: "◔", el: Busyness },
       { key: "c-synthetic", label: "Synthetic data insights", group: g2, icon: "✦", el: SynthInsights },
       { key: "c-compare", label: "Real vs synthetic", group: g2, icon: "⇄", el: RealVsSynth, subs: [["evidence", "Evidence and decision"], ["detail", "Detailed comparison"]] },
       { key: "c-longitudinal", label: "Longitudinal patient analysis", group: g2, icon: "↗", el: Longitudinal },
@@ -71,6 +73,7 @@ function pagesFor(center: any): Page[] {
     { key: "c-staffing", label: "Staffing and care requirements", group: g, icon: "✚", el: Staffing },
     { key: "counts", label: "Counts", group: g, icon: "#", el: Counts,
       subs: [["stays", "Stays"], ["care", "Care"], ["unit", "Admissions & census"], ["nursing", "Nursing by skill"], ["staff", "Nurse shifts"]] },
+    { key: "busyness", label: "How busy is the unit?", group: g, icon: "◔", el: Busyness },
     { key: "c-validation", label: "Scenario and constraint validation", group: g, icon: "✓", el: Validation },
     { key: "c-generation", label: "Generation and reports", group: g, icon: "⚙", el: Generation },
     { key: "c-compare-off", label: "Real vs synthetic", group: g, icon: "⇄", disabled: "No real data available for this center: real-versus-synthetic comparison exists for Center 6 only." },
