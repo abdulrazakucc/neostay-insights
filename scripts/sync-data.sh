@@ -13,7 +13,8 @@ rm -rf "$DEST"
 mkdir -p "$DEST"
 cp -R "$SRC/." "$DEST/"
 # The plain-language guide (PDF with screenshots of real data): encrypted like the data, never published plain.
-GUIDE="$ACUITY/docs/neostay/insights-brief/NeoStay-Insights-Brief.pdf"
+DOCS="${NEOSTAY_DOCUMENTS:-$(cd "$(dirname "$0")/../.." && pwd)/neostay-documents}"
+GUIDE="$DOCS/neostay/insights-brief/NeoStay-Insights-Brief.pdf"
 if [ -f "$GUIDE" ]; then cp "$GUIDE" "$DEST/guide.pdf"; else echo "Guide PDF not found at $GUIDE: the Guide page will be empty." >&2; fi
 # Its sections and their pages (sections.py), so the Guide page can open the PDF at a section.
 SECTIONS="$(dirname "$GUIDE")/guide_sections.json"

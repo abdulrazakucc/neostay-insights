@@ -3,12 +3,12 @@ import { Card, PageHead } from "../ui";
 import { loadFile } from "../files";
 import type { Props } from "../App";
 
-/* The plain-language guide (docs/neostay/insights-brief in acuity-models): every page of the app, why it is
+/* The plain-language guide (neostay/insights-brief in neostay-documents): every page of the app, why it is
    there and what it means for doctors and for hospital management, with screenshots. Shown in the page and
    offered as a download. On the hosted site it is encrypted like the data. */
 
 /* A line under each part's title; the titles, sub-sections and pages come from guide_sections.json
-   (docs/neostay/insights-brief/sections.py), so the jumps follow the guide when it changes. */
+   (neostay/insights-brief/sections.py), so the jumps follow the guide when it changes. */
 const ABOUT: Record<string, string> = {
   open: "Signing in, choosing a center, reading the n line.", words: "Gestational and corrected age, ratio, median, holdout.",
   overview: "The unit in five numbers.", part1: "Who the babies are, how long they stay, breathing, feeding and growth.",
